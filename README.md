@@ -17,13 +17,20 @@
 - **Профили** - своя подсветка и сила курков для каждой игры, включаются сами.
 - **Трей** - заряд, предупреждение о разрядке, выключение геймпада.
 
-| Курки | Тесты | Подсветка |
-|---|---|---|
-| ![Курки](docs/img/triggers.png) | ![Тесты](docs/img/tests.png) | ![Подсветка](docs/img/lightbar.png) |
-
-| Стики и кнопки | Профили | Настройки |
-|---|---|---|
-| ![Стики](docs/img/sticks.png) | ![Профили](docs/img/profiles.png) | ![Настройки](docs/img/settings.png) |
+<table>
+  <tr>
+    <td width="50%" align="center"><b>Курки</b><br><img src="docs/img/triggers.png" alt="Курки"></td>
+    <td width="50%" align="center"><b>Тесты</b><br><img src="docs/img/tests.png" alt="Тесты"></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><b>Подсветка</b><br><img src="docs/img/lightbar.png" alt="Подсветка"></td>
+    <td width="50%" align="center"><b>Стики и кнопки</b><br><img src="docs/img/sticks.png" alt="Стики и кнопки"></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><b>Профили</b><br><img src="docs/img/profiles.png" alt="Профили"></td>
+    <td width="50%" align="center"><b>Настройки</b><br><img src="docs/img/settings.png" alt="Настройки"></td>
+  </tr>
+</table>
 
 *Снимки сделаны в демо-режиме, данные на них придуманы.*
 
