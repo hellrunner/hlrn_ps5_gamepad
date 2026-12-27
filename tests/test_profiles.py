@@ -30,6 +30,10 @@ class Rules(unittest.TestCase):
         self.assertEqual(P.clean(None), {})
         self.assertEqual(P.clean({"a.exe": {"trigger_scale": True}})["a.exe"]["trigger_scale"], 100)
 
+    def test_clean_own_effects(self):
+        g = P.clean({"a.exe": {"trigger_mode": "own", "trigger_l2": "zzz", "trigger_r2": "bow"}})["a.exe"]
+        self.assertEqual((g["trigger_mode"], g["trigger_l2"], g["trigger_r2"]), ("own", "game", "bow"))
+
     def test_pick(self):
         ps = {"a.exe": prof(), "b.exe": prof(), "off.exe": prof(enabled=False)}
         self.assertIsNone(P.pick(ps, {"x.exe", "off.exe"}, "off.exe", None))
@@ -79,6 +83,24 @@ class InApp(unittest.TestCase):
         self.assertEqual(vm.bridge.override[:2], ((1, 2, 3), False))
         self.assertEqual(names, ["Game", ""])
         self.assertEqual(self.store.get("lightbar_color"), [1, 2, 3])
+
+    def test_own_effects_follow_the_game(self):
+        vm = self.vm
+        vm.add_profile("game.exe", "Game")
+        vm.set_profile("game.exe", "trigger_mode", "own")
+        vm.set_profile("game.exe", "trigger_l2", "bow")
+        vm.set_profile("game.exe", "trigger_scale", 80)
+        self.assertEqual(vm.bridge.own[:2], ("game", "game"))
+        self.running = ({"game.exe"}, "game.exe")
+        vm.check_profile()
+        self.assertEqual(vm.bridge.own, ("bow", "pistol", 0.8))
+        self.assertFalse(vm.bridge.override[1])
+        self.running = (set(), None)
+        vm.check_profile()
+        self.assertEqual(vm.bridge.own[:2], ("game", "game"))
+        self.assertTrue(vm.try_profile("game.exe"))
+        self.assertEqual(vm.test_status().label, "Свои эффекты")
+        vm.stop_tests()
 
     def test_remove_and_disable_while_active(self):
         vm = self.vm

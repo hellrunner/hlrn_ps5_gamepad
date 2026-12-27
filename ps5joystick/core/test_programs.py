@@ -9,7 +9,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 from . import triggers as T
 from .haptic_clips import CLIP_HINTS, UI_CLIPS, get_clip
-from .reports import OutputPatch
+from .reports import OutputPatch, scale_trigger_effect
 from .testengine import TestProgram
 
 SIDES = ("l2", "r2", "both")
@@ -335,6 +335,48 @@ def _light(kind: str):
             return OutputPatch(player_leds=1 << max(0, min(4, i)), led_brightness=0)
         return chase
     return lambda t: OutputPatch(mic_led=1 if int(t / 0.3) % 2 == 0 else 0)
+
+
+# ---- own effects of a game profile ------------------------------------------------------------------------------------
+GAME, FREE_TRAVEL = "game", "off"        # per trigger: leave it to the game / no resistance at all
+OWN_KINDS = ("pistol", "machinegun", "bow", "click", "gas", "tight", "machine", "trigvib", "jam")
+
+
+def scale_own(effect: bytes, scale: float) -> bytes:
+    """scale_trigger_effect() plus the two effects it leaves alone: bow (0x22) and machine (0x27)."""
+    if scale <= 0 or scale == 1.0 or effect[0] not in (0x22, 0x27):
+        return scale_trigger_effect(effect, scale)
+    eff = bytearray(effect)
+    if eff[0] == 0x22:
+        s = int(((eff[3] & 7) + 1) * scale + 0.5)
+        if s < 1:
+            return FREE
+        eff[3] = (eff[3] & ~7) | (min(s, 8) - 1)
+    else:
+        a, b = (min(7, int(v * scale + 0.5)) for v in (eff[3] & 7, eff[3] >> 3 & 7))
+        if not a and not b:
+            return FREE
+        eff[3] = a | b << 3
+    return bytes(eff)
+
+
+def own_program(l2: str, r2: str, get_input: Optional[InputFn], scale: float = 1.0,
+                duration: float = math.inf) -> TestProgram:
+    """The effects a profile puts on L2 and R2. A side set to GAME is not touched. Triggers only, no HD haptics: they
+    would take the motors away from the game's own vibration. KeyError for an unknown kind."""
+    fns = {}
+    for side, kind in (("l2", l2), ("r2", r2)):
+        if kind == FREE_TRAVEL:
+            fns[side] = lambda t: OutputPatch(l2=FREE, r2=FREE)
+        elif kind != GAME:
+            if kind not in OWN_KINDS:
+                raise KeyError(kind)
+            fns[side] = build_program(kind, side, None, get_input).fn
+
+    def fn(t: float) -> OutputPatch:
+        return OutputPatch(**{side: scale_own(getattr(f(t), side), scale) for side, f in fns.items()})
+    live = l2 in ("pistol", "machinegun") or r2 in ("pistol", "machinegun")
+    return TestProgram("own", "Свои эффекты", fn, duration, hz=ANIM_HZ if live else 10.0, send_on_change=True)
 
 
 def build_program(kind: str, side: str = "both", duration: Optional[float] = None,

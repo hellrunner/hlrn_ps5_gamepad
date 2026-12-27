@@ -4,9 +4,12 @@ import os
 from ctypes import wintypes
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
+from ps5joystick.core.test_programs import FREE_TRAVEL, GAME, OWN_KINDS
+
 SAME = "same"     # keep the common setting
 
 NEW: Dict[str, Any] = {"name": "", "enabled": True, "trigger_mode": SAME, "trigger_scale": 100,
+                       "trigger_l2": GAME, "trigger_r2": "pistol",   # used when trigger_mode is "own"
                        "lightbar_mode": SAME, "lightbar_color": [214, 40, 40]}
 
 # Windows' own programs and shells are never games.
@@ -25,8 +28,11 @@ def clean(raw: Any) -> Dict[str, Dict[str, Any]]:
             continue
         q = {k: p[k] if type(p.get(k)) is type(v) else v for k, v in NEW.items()}
         q["name"] = q["name"] or os.path.splitext(exe)[0]
-        if q["trigger_mode"] not in (SAME, "game", "off"):
+        if q["trigger_mode"] not in (SAME, "game", "off", "own"):
             q["trigger_mode"] = SAME
+        for k in ("trigger_l2", "trigger_r2"):
+            if q[k] not in (GAME, FREE_TRAVEL) + OWN_KINDS:
+                q[k] = NEW[k]
         if q["lightbar_mode"] not in (SAME, "game", "color", "battery"):
             q["lightbar_mode"] = SAME
         q["trigger_scale"] = max(0, min(150, q["trigger_scale"]))
@@ -45,6 +51,8 @@ def overrides(p: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     if p["trigger_mode"] != SAME:
         out["trigger_mode"] = p["trigger_mode"]
         out["trigger_scale"] = p["trigger_scale"]
+        if p["trigger_mode"] == "own":
+            out["own_effects"] = (p["trigger_l2"], p["trigger_r2"])
     if p["lightbar_mode"] != SAME:
         out["lightbar_mode"] = p["lightbar_mode"]
         out["lightbar_color"] = p["lightbar_color"]

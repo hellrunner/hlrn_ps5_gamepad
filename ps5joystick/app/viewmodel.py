@@ -119,6 +119,18 @@ class ViewModel(QObject):
         """The setting in force now: the active profile's, else the common one."""
         return profiles.overrides(self._profiles.get(self.profile)).get(key, self.store.get(key))
 
+    def own_effects(self):
+        """(L2, R2) effects the active profile puts instead of the game's; ("game", "game") = none."""
+        return profiles.overrides(self._profiles.get(self.profile)).get("own_effects", ("game", "game"))
+
+    def try_profile(self, exe: str) -> bool:
+        """Feel a profile's own effects now, without the game. False when no controller."""
+        p = self._profiles[exe]
+        ok = self.bridge.run_own_test(p["trigger_l2"], p["trigger_r2"], p["trigger_scale"] / 100.0)
+        if ok:
+            self.testStarted.emit("own", 8)
+        return ok
+
     def open_programs(self):
         return [("game.exe", "Моя игра")] if self.demo else profiles.open_programs()
 
@@ -170,6 +182,7 @@ class ViewModel(QObject):
             rgb = charge_color(pct)
         pleds = s.get("player_led_mask") if s.get("player_led_mode") == "custom" else None
         try:
+            self.bridge.set_own_effects(*self.own_effects(), get("trigger_scale") / 100.0)
             self.bridge.set_override(lightbar_rgb=rgb, triggers_off=get("trigger_mode") == "off",
                                      trigger_scale=get("trigger_scale") / 100.0,
                                      player_brightness=_PLAYER_BRIGHT.get(s.get("player_led_brightness")),

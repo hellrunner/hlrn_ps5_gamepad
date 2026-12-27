@@ -60,7 +60,8 @@ def main(argv=None) -> int:
         bridge = FakeBridge()
         store = SettingsStore(persist=False)
         store.data["profiles"] = {
-            "eldenring.exe": {"name": "Elden Ring", "trigger_mode": "game", "trigger_scale": 80,
+            "eldenring.exe": {"name": "Elden Ring", "trigger_mode": "own", "trigger_scale": 80,
+                              "trigger_l2": "bow", "trigger_r2": "pistol",
                               "lightbar_mode": "color", "lightbar_color": [214, 160, 40]},
             "cyberpunk2077.exe": {"name": "Cyberpunk 2077", "trigger_mode": "same", "lightbar_mode": "battery"},
         }

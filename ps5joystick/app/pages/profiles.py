@@ -6,10 +6,14 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QFileDialog, QHBoxLayout, QPushButton, QSlider,
                                QVBoxLayout, QWidget)
 
+from ps5joystick.core.test_programs import FREE_TRAVEL, GAME, LABELS, OWN_KINDS, TRIGGER_HINTS
+
 from .. import profiles
 from ..widgets import Card, Page, label
 
-TRIGGERS = [(profiles.SAME, "Как в общих настройках"), ("game", "Как в игре"), ("off", "Выключить")]
+TRIGGERS = [(profiles.SAME, "Как в общих настройках"), ("game", "Как в игре"), ("own", "Свои эффекты"),
+            ("off", "Выключить")]
+EFFECTS = [(GAME, "Как в игре"), (FREE_TRAVEL, "Без сопротивления")] + [(k, LABELS[k]) for k in OWN_KINDS]
 LIGHTS = [(profiles.SAME, "Как в общих настройках"), ("game", "Как в игре"), ("color", "Свой цвет"),
           ("battery", "По заряду")]
 
@@ -67,6 +71,27 @@ class ProfileCard(Card):
         row.addStretch(0)
         self.lay.addLayout(row)
 
+        self.own = QWidget()
+        ol = QVBoxLayout(self.own)
+        ol.setContentsMargins(0, 0, 0, 0)
+        ol.setSpacing(4)
+        self.hints = {}
+        for side in ("l2", "r2"):
+            line = QHBoxLayout()
+            line.setSpacing(row.spacing())
+            line.addWidget(self._name(side.upper()))
+            line.addWidget(_combo(EFFECTS, p["trigger_" + side], lambda v, s=side: self._set("trigger_" + s, v)))
+            self.hints[side] = label("", "muted", True)
+            line.addSpacing(12)
+            line.addWidget(self.hints[side], 1)
+            if side == "r2":
+                self.try_btn = QPushButton("Попробовать")
+                self.try_btn.setToolTip("Включить эти эффекты на 8 секунд без игры")
+                self.try_btn.clicked.connect(self._try)
+                line.addWidget(self.try_btn)
+            ol.addLayout(line)
+        self.lay.addWidget(self.own)
+
         row = QHBoxLayout()
         row.addWidget(self._name("Подсветка"))
         row.addWidget(_combo(LIGHTS, p["lightbar_mode"], lambda v: self._set("lightbar_mode", v)))
@@ -88,7 +113,11 @@ class ProfileCard(Card):
         return lb
 
     def _show(self, p):
-        self.power.setVisible(p["trigger_mode"] == "game")
+        self.power.setVisible(p["trigger_mode"] in ("game", "own"))
+        self.own.setVisible(p["trigger_mode"] == "own")
+        for side, lb in self.hints.items():
+            kind = p["trigger_" + side]
+            lb.setText(TRIGGER_HINTS.get(kind, "игра управляет сама" if kind == GAME else "курок ходит свободно"))
         self.swatch.setVisible(p["lightbar_mode"] == "color")
         r, g, b = p["lightbar_color"]
         self.swatch.setStyleSheet(f"background: rgb({r},{g},{b});")
@@ -96,6 +125,10 @@ class ProfileCard(Card):
 
     def _set(self, key, value):
         self.vm.set_profile(self.exe, key, value)
+
+    def _try(self):
+        if not self.vm.try_profile(self.exe):
+            self.hints["r2"].setText("геймпад не подключён, попробовать нельзя")
 
     def _pick(self):
         c = QColorDialog.getColor(QColor(*self.vm.profiles()[self.exe]["lightbar_color"]), self.window(), "Цвет подсветки")

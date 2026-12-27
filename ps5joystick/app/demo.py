@@ -10,7 +10,7 @@ from ps5joystick.core.log import get_logger
 from ps5joystick.core.reports import (BTN_CIRCLE, BTN_CROSS, BTN_L1, BTN_OPTIONS, BTN_R1, BTN_R3, BTN_TRIANGLE,
                                       TEST_EFFECTS, OutputPatch, usb_input_from_fields)
 from ps5joystick.core.sticks import StickCal
-from ps5joystick.core.test_programs import build_program
+from ps5joystick.core.test_programs import build_program, own_program
 from ps5joystick.core.testengine import TestEngine, TestStatus
 
 log = get_logger("demo")
@@ -25,6 +25,7 @@ class FakeBridge:
         self._thread: Optional[threading.Thread] = None
         self.override = (None, False, 1.0, None, None)
         self.cal: Tuple[StickCal, StickCal] = (StickCal(), StickCal())
+        self.own = ("game", "game", 1.0)
         self.last_test = None
         self.last_patch: Optional[OutputPatch] = None
         self.restored = []
@@ -54,6 +55,13 @@ class FakeBridge:
                      trigger_scale: float = 1.0, player_brightness: Optional[int] = None,
                      player_leds: Optional[int] = None):
         self.override = (lightbar_rgb, triggers_off, trigger_scale, player_brightness, player_leds)
+
+    def set_own_effects(self, l2: str = "game", r2: str = "game", scale: float = 1.0):
+        self.own = (l2, r2, scale)
+
+    def run_own_test(self, l2: str, r2: str, scale: float = 1.0, duration: float = 8.0) -> bool:
+        self.engine.start(own_program(l2, r2, self._sim_triggers, scale, duration))
+        return True
 
     def set_haptics(self, enabled: bool = True, gain_percent: float = 100.0, in_trigger_tests: bool = True):
         self.haptics.configure(enabled, gain_percent, in_trigger_tests)

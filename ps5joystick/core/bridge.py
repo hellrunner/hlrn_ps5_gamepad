@@ -19,7 +19,7 @@ from .reports import (EFFECT_LEN, FLAG0_L2, FLAG0_R2, FLAG0_RUMBLE, FLAG1_LIGHTB
                       USB_OUT_LED_BRIGHT, USB_OUT_LEN, USB_OUT_MIC, USB_OUT_PLAYER, USB_OUT_R2, USB_OUT_RGB,
                       OutputPatch, apply_output_overrides, bt_input_to_usb, build_patch_output)
 from .sticks import StickCal, apply_input_report
-from .test_programs import build_program
+from .test_programs import GAME, build_program, own_program
 from .testengine import TestEngine, TestStatus
 from .usbip_server import VirtualDualSense
 
@@ -66,6 +66,11 @@ class Bridge:
         self._game_bright: Optional[int] = None
         self._game_mic: Optional[int] = None
         self.engine = TestEngine(self._test_send, self._test_restore)
+        # own trigger effects of the active profile: (L2 kind, R2 kind, strength). A second engine, so a test can run on
+        # top. Lock order: own_engine -> engine, never the other way round (the test side only reads _own_sides).
+        self.own_engine = TestEngine(self._own_send, lambda touched: None)
+        self._own: Tuple[str, str, float] = (GAME, GAME, 1.0)
+        self._own_sides: frozenset = frozenset()
         # HD haptics (0x32 stream); writes through the same BTController lock/seq as the 0x31 output
         self.haptics = HapticsEngine(self._haptics_writer)
 
@@ -81,6 +86,7 @@ class Bridge:
         self._stop.clear()
         self._server.start()
         self._running = True
+        self._start_own()
         self._watchdog = threading.Thread(target=self._watchdog_loop, name="watchdog", daemon=True)
         self._watchdog.start()
 
@@ -91,6 +97,7 @@ class Bridge:
         log.info("Остановка, отключаю виртуальный геймпад…")
         self._stop.set()
         self._lost.set()
+        self.own_engine.stop(restore=False)
         self.engine.stop()  # restores whatever a test touched, while the BT link is still open
         self.haptics.shutdown()  # fade out + silent frames, no stuck buzz
         if self._watchdog:
@@ -126,6 +133,59 @@ class Bridge:
             self._ov_rgb, self._ov_off, self._ov_scale = rgb, bool(triggers_off), scale
             self._ov_pbright, self._ov_pleds = pb, pl
         self._reapply()
+
+    def set_own_effects(self, l2: str = GAME, r2: str = GAME, scale: float = 1.0):
+        """Own trigger effects instead of the game's: a kind from OWN_KINDS, "off" (free travel) or "game" (not touched).
+        They run until changed; a test on the same trigger goes first. KeyError for an unknown kind."""
+        new = (l2, r2, max(0.0, min(1.5, float(scale))))
+        if new == self._own:
+            return
+        own_program(l2, r2, None)   # raises before anything is changed
+        before = self._own_sides
+        self.own_engine.stop(restore=False)
+        self._own = new
+        self._own_sides = frozenset(s for s, k in (("l2", l2), ("r2", r2)) if k != GAME)
+        self._release_own(before - self._own_sides)
+        if self._running:
+            self._start_own()
+
+    def _start_own(self):
+        if self._own_sides:
+            l2, r2, scale = self._own
+            self.own_engine.start(own_program(l2, r2, self._live_triggers, scale))
+
+    def _own_send(self, patch: OutputPatch):
+        busy = self.engine.touched_now()
+        patch = dataclasses.replace(patch, **{s: None for s in ("l2", "r2") if s in busy})
+        with self._bt_lock:
+            bt = self._bt
+        if bt is not None and patch.touched():   # no controller: keep running, it goes on after a reconnect
+            bt.send_output(build_patch_output(patch))
+
+    def _release_own(self, sides):
+        """These triggers go back to what the game last asked for (or free)."""
+        sides = set(sides) - self.engine.touched_now()
+        with self._bt_lock:
+            bt = self._bt
+        if not sides or bt is None:
+            return
+        l2, r2 = self._game_triggers
+        try:
+            bt.send_output(self._pipeline(build_patch_output(OutputPatch(
+                l2=(l2 or bytes(OFF)) if "l2" in sides else None, r2=(r2 or bytes(OFF)) if "r2" in sides else None))))
+        except OSError:
+            pass
+
+    def run_own_test(self, l2: str, r2: str, scale: float = 1.0, duration: float = 8.0) -> bool:
+        """Try the own effects for a few seconds, as a normal test. False if no controller."""
+        prog = own_program(l2, r2, self._live_triggers, scale, duration)
+        with self._bt_lock:
+            bt = self._bt
+        if bt is None:
+            return False
+        self.haptics.begin_session()
+        self.engine.start(prog)
+        return True
 
     def set_stick_calibration(self, left: StickCal, right: StickCal):
         """Calibration of the input forwarded to the virtual device (disabled = unchanged)."""
@@ -216,6 +276,7 @@ class Bridge:
         if bt is None:
             return
         l2, r2 = self._game_triggers
+        touched = touched - self._own_sides   # the profile's own effect comes back by itself within KEEPALIVE
         patch = OutputPatch(
             l2=(l2 or bytes(OFF)) if "l2" in touched else None,
             r2=(r2 or bytes(OFF)) if "r2" in touched else None,
@@ -245,7 +306,7 @@ class Bridge:
         with self._ov_lock:
             active = (self._ov_rgb is not None or self._ov_off or self._ov_scale != 1.0
                       or self._ov_pbright is not None or self._ov_pleds is not None)
-        l2, r2 = self._game_triggers
+        l2, r2 = (None if s in self._own_sides else e for s, e in zip(("l2", "r2"), self._game_triggers))
         if not active and l2 is None and r2 is None and self._game_rgb is None:
             return
         rep = bytearray(USB_OUT_LEN)
@@ -310,9 +371,9 @@ class Bridge:
             bt.send_output(self._pipeline(self._mask_for_test(data)))
 
     def _mask_for_test(self, data: bytes) -> bytes:
-        """While a test drives some fields, the game's writes to those fields are held back (not lost: the
-        game's last value is restored when the test ends). No test running = the very same object."""
-        touched = self.engine.touched_now()
+        """While a test or the profile's own effects drive some fields, the game's writes to those fields are held back
+        (not lost: the game's last value is restored afterwards). Nothing running = the very same object."""
+        touched = self.engine.touched_now() | self._own_sides
         if not touched:
             return data
         d = bytearray(bytes(data).ljust(USB_OUT_LEN, b"\0"))
