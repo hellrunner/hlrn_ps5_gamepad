@@ -1,0 +1,30 @@
+name: Проверил в игре
+description: Работают ли курки в конкретной игре
+labels: [game]
+body:
+  - type: input
+    id: game
+    attributes:
+      label: Игра и магазин
+      placeholder: "God of War Ragnarok, Steam"
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Курки чувствуются?
+      options: ["Да", "Нет", "Иногда"]
+    validations:
+      required: true
+  - type: textarea
+    id: about
+    attributes:
+      label: Подробности
+      description: Что показывает "Эффект игры на курках" на Главной, двоятся ли нажатия, включён ли Steam Input.
+  - type: input
+    id: version
+    attributes:
+      label: Версия программы и Windows
+      placeholder: 0.5.0-beta, Windows 11 24H2
+    validations:
+      required: true

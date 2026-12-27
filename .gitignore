@@ -1,0 +1,6 @@
+build/
+dist/
+release/
+
+# public repository lives in its own git folder
+/.git-public/
