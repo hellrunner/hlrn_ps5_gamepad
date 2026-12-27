@@ -40,6 +40,7 @@ def _stylesheet() -> str:
     QPushButton:disabled {{ color: #5d5855; }}
     QPushButton#primary, QPushButton#stop {{ background: {BLOOD}; color: white; }}
     QPushButton#primary:hover, QPushButton#stop:hover {{ background: #962222; }}
+    QPushButton#primary:disabled {{ background: {veil(18)}; color: #5d5855; }}
     QPushButton#stop {{ font-size: 16px; }}
     QPushButton#swatch {{ border-radius: 2px; border: 1px solid {veil(60)}; padding: 0; }}
     QPushButton#swatch:hover {{ border: 2px solid {c['text']}; }}

@@ -1,0 +1,24 @@
+# Installs the driver for real on a clean Windows and plugs the virtual gamepad in.
+name: driver
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ps5joystick/core/driver.py
+      - ps5joystick/core/usbip_server.py
+      - tools/check_driver_install.py
+      - .github/workflows/driver.yml
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python tools/check_driver_install.py --yes

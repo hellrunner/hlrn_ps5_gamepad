@@ -212,6 +212,15 @@ class Bridge:
         if have_bt and self._auto_attach and self._running:
             usbip_server.attach(self._server.host, self._server.port)
 
+    def attach_now(self) -> bool:
+        """The driver has just been installed: plug the virtual gamepad in without a restart. Blocking."""
+        with self._bt_lock:
+            have_bt = self._bt is not None
+        if have_bt and self._running and self._auto_attach and not self._state.usb_attached:
+            usbip_server.attach(self._server.host, self._server.port)
+            time.sleep(1.0)
+        return self._state.usb_attached
+
     def _haptics_writer(self):
         with self._bt_lock:
             return self._bt

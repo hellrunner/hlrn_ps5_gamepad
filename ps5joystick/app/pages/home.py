@@ -1,9 +1,10 @@
 """Home: status cards, live L2/R2 + sticks, effect the game sends."""
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPen
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy, QVBoxLayout,
+                               QWidget)
 
-from ps5joystick.core import usbip_server
+from ps5joystick.core import driver
 from ps5joystick.core.reports import CHARGE_NAMES_RU
 
 from ..theme import COLORS
@@ -72,10 +73,88 @@ class LiveWidget(QWidget):
         bar(sx + 44 + 150 + 44 + 70, i.r2 if i else 0, "R2")
 
 
+class DriverCard(Card):
+    """Shown until the driver is there: one button, then the Windows prompt."""
+
+    def __init__(self, vm):
+        super().__init__("Остался один шаг: драйвер")
+        self.vm = vm
+        self.lay.addWidget(label("Без него игры не увидят геймпад как проводной. Программа скачает usbip-win2 (25 МБ) с "
+                                 "официальной страницы на GitHub, проверит файл и запустит установку.", "", True))
+        self.lay.addWidget(label("Windows спросит разрешение, нажми «Да». Мышь и клавиатура могут пропасть на несколько "
+                                 "секунд, это нормально. Сохрани открытые документы: потом может понадобиться "
+                                 "перезагрузка.", "muted", True))
+        links = QLabel(f'<a style="color:{COLORS["accent"]}" href="{driver.PAGE}">Страница драйвера</a> &nbsp; '
+                       f'<a style="color:{COLORS["accent"]}" href="{driver.LICENSE}">Лицензия</a>')
+        links.setOpenExternalLinks(True)
+        row = QHBoxLayout()
+        self.go = QPushButton("Согласен, установить")
+        self.go.setObjectName("primary")
+        self.go.clicked.connect(self._start)
+        self.stop = QPushButton("Отмена")
+        self.stop.clicked.connect(self._cancel)
+        self.stop.hide()
+        row.addWidget(self.go)
+        row.addWidget(self.stop)
+        row.addSpacing(12)
+        row.addWidget(links)
+        row.addStretch(1)
+        self.lay.addLayout(row)
+        self.bar = QProgressBar()
+        self.bar.setTextVisible(False)
+        self.bar.setFixedHeight(8)
+        self.bar.hide()
+        self.lay.addWidget(self.bar)
+        self.status = label("", "", True)
+        self.status.hide()
+        self.lay.addWidget(self.status)
+        vm.driverProgress.connect(self._progress)
+        vm.driverDone.connect(self._done)
+        why = driver.unsupported()
+        if why:
+            self.go.setEnabled(False)
+            self._say(why)
+
+    def _say(self, text):
+        self.status.setText(text)
+        self.status.show()
+
+    def _start(self):
+        self.go.setEnabled(False)
+        self.stop.setEnabled(True)
+        self._progress("Начинаю", -1)
+        self.vm.install_driver()
+
+    def _cancel(self):
+        self.stop.setEnabled(False)
+        self.vm.cancel_driver()
+
+    def _progress(self, text, pct):
+        self._say(f"{text}: {pct}%" if pct >= 0 else f"{text}…")
+        self.bar.setRange(0, 100 if pct >= 0 else 0)
+        self.bar.setValue(max(0, pct))
+        self.bar.show()
+        self.stop.setVisible(pct >= 0)       # past the download there is nothing left to cancel safely
+
+    def _done(self, ok, text):
+        self.bar.hide()
+        self.stop.hide()
+        self.stop.setEnabled(True)
+        self.go.setEnabled(True)
+        self.go.setVisible(not ok)
+        self.go.setText("Попробовать ещё раз")
+        self._say(text)
+
+
 class HomePage(Page):
     def __init__(self, vm, parent=None):
         super().__init__(parent)
-        self._driver = usbip_server.installed()
+        self._driver = driver.installed() or vm.demo
+        self.driver_card = None
+        if not self._driver:
+            self.driver_card = DriverCard(vm)
+            self.body.addWidget(self.driver_card)
+            vm.driverDone.connect(self._driver_done)
         row = QHBoxLayout()
         row.setSpacing(12)
         self.bt = self._status_card(row, "Bluetooth")
@@ -105,6 +184,9 @@ class HomePage(Page):
         self.body.addStretch(1)
         self.refresh(vm.snap)
 
+    def _driver_done(self, ok, _text):
+        self._driver = ok
+
     def _status_card(self, row, title):
         c = Card(title)
         big = label("", "big")
@@ -123,7 +205,7 @@ class HomePage(Page):
             self.usb.sub.setText(f"{s.input_hz:.0f} Гц" if s.input_hz else "Опрос…")
         elif not self._driver:
             self.usb.big.setText("Нет драйвера")
-            self.usb.sub.setText("Установи usbip-win2 и перезапусти")
+            self.usb.sub.setText("Кнопка установки сверху")
         else:
             self.usb.big.setText("Не подключён")
             self.usb.sub.setText("Виртуальный USB отсутствует")

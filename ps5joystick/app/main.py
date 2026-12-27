@@ -31,7 +31,11 @@ def main(argv=None) -> int:
     ap.add_argument("--demo", action="store_true", help="fake animated device, real bridge is NOT started")
     ap.add_argument("--hidden", action="store_true", help="start minimised to tray")
     ap.add_argument("--screenshot", metavar="DIR", help=argparse.SUPPRESS)
+    ap.add_argument("--check-download", action="store_true", help=argparse.SUPPRESS)
     args = ap.parse_args(argv)
+    if args.check_download:      # build check: can this exe reach the driver's page over HTTPS? Nothing is saved
+        from ps5joystick.core import driver
+        return 0 if driver.reachable() else 1
     demo = args.demo or bool(args.screenshot)
 
     if sys.stdout is None:  # pythonw

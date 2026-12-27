@@ -3,6 +3,7 @@
 Core threads never touch widgets; the UI only reads snapshots and sends commands through this object.
 """
 import threading
+import time
 from typing import Optional, Tuple
 
 from PySide6.QtCore import QObject, QTimer, Signal
@@ -11,6 +12,8 @@ from ps5joystick.core.device_state import DeviceState
 from ps5joystick.core.log import get_logger
 
 from ps5joystick.core.sticks import StickCal
+
+from ps5joystick.core import driver
 
 from . import profiles
 from .settings_store import SettingsStore
@@ -48,6 +51,8 @@ class ViewModel(QObject):
     settingsChanged = Signal()
     profileChanged = Signal(str)   # name of the active profile, "" = common settings
     testStarted = Signal(str, int)  # kind, seconds
+    driverProgress = Signal(str, int)  # what is going on, percent (-1 = unknown)
+    driverDone = Signal(bool, str)     # installed?, text for the user
     gameHapticsMessage = Signal(str)   # progress / result text of the game-haptics toggle and test sound
 
     def __init__(self, bridge, store: SettingsStore, demo: bool = False, parent=None):
@@ -299,6 +304,39 @@ class ViewModel(QObject):
                 ok, msg = False, str(e)
             self.gameHapticsMessage.emit(msg if ok else f"Тест не удался: {msg}")
         threading.Thread(target=work, name="game-haptics-test", daemon=True).start()
+
+    # ---------------------------------------------------------------- driver
+    def install_driver(self):
+        """Download, check and install usbip-win2 in the background."""
+        self._driver_cancel = cancel = threading.Event()
+        if self.demo:
+            self.driverDone.emit(False, "Демо-режим: драйвер не ставится.")
+            return
+
+        def work():
+            try:
+                driver.install(self.driverProgress.emit, cancel)
+            except driver.DriverError as e:
+                self.driverDone.emit(False, str(e))
+                return
+            except Exception as e:  # never crash the UI
+                log.exception("Установка драйвера: %s", e)
+                self.driverDone.emit(False, f"Не удалось установить драйвер: {e}")
+                return
+            self.driverProgress.emit("Подключаю геймпад", -1)
+            time.sleep(4)      # the installer restarts USB hubs, a Bluetooth dongle needs a moment
+            try:
+                ok = self.bridge.attach_now()
+            except Exception as e:
+                log.error("Подключение после установки драйвера: %s", e)
+                ok = False
+            self.driverDone.emit(True, "Драйвер установлен, геймпад уже виден играм. Если что-то не так, перезагрузи "
+                                       "компьютер." if ok else
+                                 "Драйвер установлен. Перезагрузи компьютер, чтобы он заработал.")
+        threading.Thread(target=work, name="driver-install", daemon=True).start()
+
+    def cancel_driver(self):
+        self._driver_cancel.set()
 
     def detach_virtual(self):
         """Detach the virtual gamepad (usbip detach --all) in the background."""

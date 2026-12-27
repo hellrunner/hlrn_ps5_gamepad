@@ -56,6 +56,9 @@ class FakeBridge:
                      player_leds: Optional[int] = None):
         self.override = (lightbar_rgb, triggers_off, trigger_scale, player_brightness, player_leds)
 
+    def attach_now(self) -> bool:
+        return True
+
     def set_own_effects(self, l2: str = "game", r2: str = "game", scale: float = 1.0):
         self.own = (l2, r2, scale)
 

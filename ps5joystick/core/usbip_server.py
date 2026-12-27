@@ -24,7 +24,7 @@ from .reports import FEATURES, FEATURE_SIZES
 
 log = get_logger("usbip")
 
-USBIP_EXE = r"C:\Program Files\USBip\usbip.exe"
+USBIP_EXE = os.path.join(os.environ.get("ProgramW6432") or r"C:\Program Files", "USBip", "usbip.exe")
 HOST, PORT, BUSID = "127.0.0.1", 3240, "1-1"
 CREATE_NO_WINDOW = 0x08000000
 
