@@ -14,7 +14,7 @@
 - **[PyInstaller](https://pyinstaller.org/)** - загрузчик, GPL-2.0 с исключением для собранных программ.
 
 ## Ставится отдельно
-- **[usbip-win2](https://github.com/vadimgrn/usbip-win2)** (vadimgrn, BSD-2-Clause) - драйвер. В эту программу не входит.
+- **[usbip-win2](https://github.com/vadimgrn/usbip-win2)** (vadimgrn, BSD-2-Clause) - драйвер. В эту программу не входит, она скачивает его с официальной страницы, когда ты согласишься.
 
 ## MIT: ds5-bt-haptics
 
