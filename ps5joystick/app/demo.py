@@ -56,6 +56,14 @@ class FakeBridge:
                      player_leds: Optional[int] = None):
         self.override = (lightbar_rgb, triggers_off, trigger_scale, player_brightness, player_leds)
 
+    hide_status = ("off", "")
+
+    def set_hide_bt(self, on: bool):
+        self.hide_status = ("on", "Игры видят только проводной геймпад.") if on else ("off", "")
+
+    def release_hidden(self):
+        self.hide_status = ("off", "")
+
     def attach_now(self) -> bool:
         return True
 

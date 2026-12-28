@@ -75,17 +75,26 @@ class LiveWidget(QWidget):
 
 class DriverCard(Card):
     """Shown until the driver is there: one button, then the Windows prompt."""
+    TITLE = "Остался один шаг: драйвер"
+    WHAT = ("Без него игры не увидят геймпад как проводной. Программа скачает usbip-win2 (25 МБ) с "
+            "официальной страницы на GitHub, проверит файл и запустит установку.")
+    WARN = ("Windows спросит разрешение, нажми «Да». Мышь и клавиатура могут пропасть на несколько "
+            "секунд, это нормально. Сохрани открытые документы: потом может понадобиться перезагрузка.")
+    PAGE, LICENSE = driver.PAGE, driver.LICENSE
+
+    def signals(self):
+        return self.vm.driverProgress, self.vm.driverDone
+
+    def install(self):
+        self.vm.install_driver()
 
     def __init__(self, vm):
-        super().__init__("Остался один шаг: драйвер")
+        super().__init__(self.TITLE)
         self.vm = vm
-        self.lay.addWidget(label("Без него игры не увидят геймпад как проводной. Программа скачает usbip-win2 (25 МБ) с "
-                                 "официальной страницы на GitHub, проверит файл и запустит установку.", "", True))
-        self.lay.addWidget(label("Windows спросит разрешение, нажми «Да». Мышь и клавиатура могут пропасть на несколько "
-                                 "секунд, это нормально. Сохрани открытые документы: потом может понадобиться "
-                                 "перезагрузка.", "muted", True))
-        links = QLabel(f'<a style="color:{COLORS["accent"]}" href="{driver.PAGE}">Страница драйвера</a> &nbsp; '
-                       f'<a style="color:{COLORS["accent"]}" href="{driver.LICENSE}">Лицензия</a>')
+        self.lay.addWidget(label(self.WHAT, "", True))
+        self.lay.addWidget(label(self.WARN, "muted", True))
+        links = QLabel(f'<a style="color:{COLORS["accent"]}" href="{self.PAGE}">Страница драйвера</a> &nbsp; '
+                       f'<a style="color:{COLORS["accent"]}" href="{self.LICENSE}">Лицензия</a>')
         links.setOpenExternalLinks(True)
         row = QHBoxLayout()
         self.go = QPushButton("Согласен, установить")
@@ -108,8 +117,9 @@ class DriverCard(Card):
         self.status = label("", "", True)
         self.status.hide()
         self.lay.addWidget(self.status)
-        vm.driverProgress.connect(self._progress)
-        vm.driverDone.connect(self._done)
+        progress, done = self.signals()
+        progress.connect(self._progress)
+        done.connect(self._done)
         why = driver.unsupported()
         if why:
             self.go.setEnabled(False)
@@ -123,7 +133,7 @@ class DriverCard(Card):
         self.go.setEnabled(False)
         self.stop.setEnabled(True)
         self._progress("Начинаю", -1)
-        self.vm.install_driver()
+        self.install()
 
     def _cancel(self):
         self.stop.setEnabled(False)

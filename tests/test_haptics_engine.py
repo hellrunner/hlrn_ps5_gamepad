@@ -702,7 +702,7 @@ class NullEngineAndSettingsTests(unittest.TestCase):
 
     def test_version(self):
         import ps5joystick
-        self.assertEqual(ps5joystick.__version__, "0.7.0-beta")
+        self.assertEqual(ps5joystick.__version__, "0.8.0-beta")
 
 
 if __name__ == "__main__":

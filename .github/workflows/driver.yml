@@ -6,6 +6,8 @@ on:
     paths:
       - ps5joystick/core/driver.py
       - ps5joystick/core/usbip_server.py
+      - ps5joystick/core/hider.py
+      - tools/check_hider.py
       - tools/check_driver_install.py
       - .github/workflows/driver.yml
 permissions:
@@ -22,3 +24,5 @@ jobs:
         with:
           python-version: "3.12"
       - run: python tools/check_driver_install.py --yes
+      - run: python tools/check_hider.py --install
+      - run: python tools/check_hider.py --check

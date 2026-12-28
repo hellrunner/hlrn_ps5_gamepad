@@ -58,10 +58,10 @@ class DriverTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 os.replace(p, p + "x")
             return code
-        with mock.patch.object(D, "download", lambda p, pr, c: real_dl(p, pr, c, self.url + path, size)), \
-                mock.patch.object(D, "genuine", lambda f: real_ok(f, size, sha)), \
+        with mock.patch.object(D, "download", lambda p, pr, c, *_: real_dl(p, pr, c, self.url + path, size)), \
+                mock.patch.object(D, "genuine", lambda f, *_: real_ok(f, size, sha)), \
                 mock.patch.object(D, "run_and_wait", run), mock.patch.object(D, "installed", lambda: there), \
-                mock.patch.object(D, "beside_program", lambda: beside), \
+                mock.patch.object(D, "beside_program", lambda *_: beside), \
                 mock.patch.object(D, "unsupported", lambda: ""), \
                 mock.patch.object(D.tempfile, "mkdtemp", lambda prefix: os.makedirs(self.dir + "/t") or self.dir + "/t"):
             D.install(lambda t, p: self.seen.append((t, p)), cancel or threading.Event())

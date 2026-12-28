@@ -25,6 +25,6 @@ body:
     id: version
     attributes:
       label: Версия программы и Windows
-      placeholder: 0.7.0-beta, Windows 11 24H2
+      placeholder: 0.8.0-beta, Windows 11 24H2
     validations:
       required: true

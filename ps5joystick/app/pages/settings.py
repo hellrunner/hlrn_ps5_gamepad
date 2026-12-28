@@ -4,12 +4,54 @@ import os
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QPushButton, QSlider, QSpinBox
 
+from ps5joystick.core import driver, hider
 from ps5joystick.core.log import LOG_FILE
 
 from ps5joystick import __version__
 
 from .. import autostart
 from ..widgets import Card, Page, label
+from .home import DriverCard
+
+
+class HiderInstallCard(DriverCard):
+    TITLE = "Один геймпад для игр"
+    WHAT = ("Сейчас Windows видит два геймпада: настоящий по Bluetooth и виртуальный проводной. Из-за этого в играх могут "
+            "двоиться нажатия или включаться совместная игра. Бесплатный драйвер HidHide (8 МБ) прячет лишний.")
+    WARN = ("Программа скачает его с официальной страницы на GitHub и проверит. Windows спросит разрешение, нажми «Да». "
+            "Потом может понадобиться перезагрузка.")
+    PAGE, LICENSE = driver.HIDE_PAGE, driver.HIDE_LICENSE
+
+    def signals(self):
+        return self.vm.hiderProgress, self.vm.hiderDone
+
+    def install(self):
+        self.vm.install_hider()
+
+
+class HideCard(Card):
+    """The switch itself."""
+
+    def __init__(self, vm):
+        super().__init__("Один геймпад для игр")
+        self.vm = vm
+        self.box = QCheckBox("Прятать Bluetooth-геймпад от игр")
+        self.box.setChecked(bool(vm.store.get("hide_bt")))
+        self.box.toggled.connect(vm.set_hide_bt)
+        self.lay.addWidget(self.box)
+        self.lay.addWidget(label("Игры увидят только проводной геймпад: нажатия не двоятся и не включается совместная "
+                                 "игра. Переключай до запуска игры. Когда выходишь из программы, геймпад снова виден "
+                                 "всем.", "muted", True))
+        self.status = label("", "", True)
+        self.lay.addWidget(self.status)
+        vm.updated.connect(self._show)
+        self._show()
+
+    def _show(self, *_):
+        text = self.vm.bridge.hide_status[1]
+        if text != self.status.text() or self.status.isHidden() == bool(text):
+            self.status.setText(text)
+            self.status.setVisible(bool(text))
 
 
 class SettingsPage(Page):
@@ -26,6 +68,15 @@ class SettingsPage(Page):
         self.auto_msg.hide()
         c1.lay.addWidget(self.auto_msg)
         self.body.addWidget(c1)
+
+        there = hider.installed() or vm.demo
+        self.hide_card = HideCard(vm)
+        self.hide_card.setVisible(there)
+        self.hide_install = None if there else HiderInstallCard(vm)
+        if self.hide_install:
+            self.body.addWidget(self.hide_install)
+            vm.hiderDone.connect(self._hider_done)
+        self.body.addWidget(self.hide_card)
 
         look = Card("Внешний вид")
         row = QHBoxLayout()
@@ -105,6 +156,12 @@ class SettingsPage(Page):
         c4.lay.addWidget(label("Делает из Bluetooth-геймпада DualSense проводной, чтобы в играх работали адаптивные курки.", "muted", True))
         self.body.addWidget(c4)
         self.body.addStretch(1)
+
+    def _hider_done(self, ok, _text):
+        if ok:
+            self.hide_install.hide()
+            self.hide_card.show()
+            self.hide_card.box.setChecked(True)
 
     def _game_haptics(self, on):
         self.vm.set_game_haptics(bool(on))

@@ -26,6 +26,7 @@ DEFAULTS: Dict[str, Any] = {
     "profiles": {},                   # exe name -> per-game settings, see profiles.py
     "window_transparency": 0,         # percent, 0 = solid
     "window_texture": True,           # worn specks and cracks on the background
+    "hide_bt": False,                 # HidHide: games see only the virtual wired pad (0.8.0)
     "game_haptics": False,            # virtual DualSense with USB audio: game haptics forwarded over BT (0.4.0, beta)
 }
 

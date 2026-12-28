@@ -12,6 +12,7 @@ from . import btpower, usbip_server
 from .bt_transport import BTController, ControllerNotFound
 from .device_state import DeviceState
 from .haptics_engine import HapticsEngine
+from .hider import Hider, HiderError
 from .log import get_logger
 from .reports import LIGHTBAR_RELEASE
 from .reports import (EFFECT_LEN, FLAG0_L2, FLAG0_R2, FLAG0_RUMBLE, FLAG1_LIGHTBAR, FLAG1_MIC, FLAG1_PLAYER,
@@ -33,7 +34,8 @@ DEFAULT_PLAYER_LEDS = 0x04   # player 1: centre LED
 
 
 class Bridge:
-    def __init__(self, auto_attach: bool = True, game_haptics: bool = False):
+    def __init__(self, auto_attach: bool = True, game_haptics: bool = False,
+                 hider: Optional[Hider] = None):
         self._state = DeviceState()
         self._auto_attach = auto_attach
         # game_haptics: the virtual device also has the USB audio interfaces; the games' haptic channels 3-4 are
@@ -45,6 +47,11 @@ class Bridge:
                                         on_interface=self._on_interface)
         self._bt: Optional[BTController] = None
         self._bt_lock = threading.RLock()
+        # hide the Bluetooth pad from games: wanted?, what came of it ("off" | "on" | "wait" | "error", text)
+        self.hider = hider or Hider()
+        self._hide_lock = threading.Lock()
+        self._hide_wanted = False
+        self.hide_status: Tuple[str, str] = ("off", "")
         self._lost = threading.Event()
         self._stop = threading.Event()
         self._watchdog: Optional[threading.Thread] = None
@@ -106,8 +113,43 @@ class Bridge:
         usbip_server.detach()
         self._server.stop()
         self._drop_bt()
+        self.release_hidden()
         self._state.update(usb_attached=False, bt_connected=False)
         self._state.reset_link()
+
+    # ------------------------------------------------------------ hiding the Bluetooth pad
+    def set_hide_bt(self, on: bool):
+        """Games see only the virtual wired pad. Works at once and on every connection; stop() makes the pad visible."""
+        self._hide_wanted = bool(on)
+        if on:
+            self._hide_now()
+        else:
+            self.release_hidden()
+
+    def _hide_now(self):
+        with self._bt_lock:
+            path = self._bt.path if self._bt is not None else None
+        with self._hide_lock:
+            if not self._hide_wanted:
+                return
+            if path is None:
+                if self.hide_status[0] != "on":      # once hidden it stays hidden while the pad is off
+                    self.hide_status = ("wait", "Спрячется, когда геймпад подключится.")
+                return
+            try:
+                note = self.hider.hide(path)
+                self.hide_status = ("wait", note) if note else ("on", "Игры видят только проводной геймпад.")
+            except HiderError as e:
+                log.warning("%s", e)
+                self.hide_status = ("error", str(e))
+
+    def release_hidden(self):
+        """Everybody sees the Bluetooth pad again (also called when Windows shuts down)."""
+        with self._hide_lock:
+            if self.hide_status[0] == "off":
+                return
+            ok = self.hider.restore()
+            self.hide_status = ("off", "") if ok else ("error", "Не удалось вернуть геймпад. Перезапусти программу.")
 
     # ------------------------------------------------------------ overrides
     def set_override(self, lightbar_rgb: Optional[Sequence[int]] = None, triggers_off: bool = False,
@@ -456,6 +498,7 @@ class Bridge:
         with self._bt_lock:
             self._bt = bt
         self._lost.clear()
+        self._hide_now()      # before the virtual one appears, so a game never sees two
         bt.send_output(TRIGGERS_OFF)  # clean state: no leftover trigger effects
         bt.send_output(LIGHTBAR_RELEASE)  # take the lightbar over from the firmware (else RGB may be ignored)
         log.info("Геймпад по Bluetooth открыт (%s)",

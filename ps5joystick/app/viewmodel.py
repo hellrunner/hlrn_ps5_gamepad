@@ -53,6 +53,8 @@ class ViewModel(QObject):
     testStarted = Signal(str, int)  # kind, seconds
     driverProgress = Signal(str, int)  # what is going on, percent (-1 = unknown)
     driverDone = Signal(bool, str)     # installed?, text for the user
+    hiderProgress = Signal(str, int)   # the same for HidHide
+    hiderDone = Signal(bool, str)
     gameHapticsMessage = Signal(str)   # progress / result text of the game-haptics toggle and test sound
 
     def __init__(self, bridge, store: SettingsStore, demo: bool = False, parent=None):
@@ -77,6 +79,7 @@ class ViewModel(QObject):
     def start(self) -> Optional[str]:
         """Start polling and the bridge. Returns an error text if the bridge could not start."""
         self.apply_overrides()
+        self.bridge.set_hide_bt(bool(self.store.get("hide_bt")))
         err = None
         try:
             self.bridge.start()
@@ -334,6 +337,31 @@ class ViewModel(QObject):
                                        "компьютер." if ok else
                                  "Драйвер установлен. Перезагрузи компьютер, чтобы он заработал.")
         threading.Thread(target=work, name="driver-install", daemon=True).start()
+
+    def install_hider(self):
+        """Download, check and install HidHide in the background, then switch the hiding on."""
+        self._driver_cancel = cancel = threading.Event()
+        if self.demo:
+            self.hiderDone.emit(False, "Демо-режим: драйвер не ставится.")
+            return
+
+        def work():
+            try:
+                driver.install_hider(self.hiderProgress.emit, cancel)
+            except driver.DriverError as e:
+                self.hiderDone.emit(False, str(e))
+                return
+            except Exception as e:  # never crash the UI
+                log.exception("Установка HidHide: %s", e)
+                self.hiderDone.emit(False, f"Не удалось установить HidHide: {e}")
+                return
+            self.hiderDone.emit(True, "")
+        threading.Thread(target=work, name="hider-install", daemon=True).start()
+
+    def set_hide_bt(self, on: bool):
+        self.set_setting("hide_bt", bool(on), apply=False)
+        # in the background: the driver may be busy for a second
+        threading.Thread(target=self.bridge.set_hide_bt, args=(bool(on),), name="hide-bt", daemon=True).start()
 
     def cancel_driver(self):
         self._driver_cancel.set()

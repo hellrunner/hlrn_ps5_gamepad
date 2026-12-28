@@ -75,6 +75,7 @@ def main(argv=None) -> int:
         setup_logging().info("Приложение запущено, лог: %s", LOG_FILE)
         store = SettingsStore()
         bridge = Bridge(game_haptics=bool(store.get("game_haptics")))
+        bridge.hider.restore()       # left hidden by a crash
 
     vm = ViewModel(bridge, store, demo=demo)
     window = MainWindow(vm)
@@ -89,6 +90,7 @@ def main(argv=None) -> int:
     if server is not None:
         server.newConnection.connect(lambda: (server.nextPendingConnection(), window.bring_up()))
 
+    app.commitDataRequest.connect(lambda _: bridge.release_hidden())   # Windows shuts down: leave nothing hidden
     err = vm.start()
     if err:
         tray.tray.showMessage("hlrn_ps5_gamepad", f"Мост не запустился: {err}\nВозможно, он уже работает.",
